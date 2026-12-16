@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LovelyRL</title>
+<meta name="description" content="LovelyRL creates and curates off-the-shelf and custom datasets for training models on knowledge work.">
+<link rel="icon" href="data:,">
+<style>
+/* One continuous scene in two frames: the mountains, then the text above them. */
+:root { --night: #111013; --text: #f3ecee; --dim: #a39aa0; --rose: #f5a3b8; color-scheme: dark; }
+html { scroll-snap-type: y mandatory; background: var(--night); }
+body { margin: 0; background: var(--night); color: var(--text); line-height: 1.45; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; }
+canvas:active { cursor: grabbing; }
+.hero, .text { position: relative; pointer-events: none; }
+.hero, .text { scroll-snap-align: start; }
+.hero { height: 100vh; height: 100svh; }
+.hero pre { margin: 0; padding: 20vh 1.375rem 0; font-size: min(1rem, 2.35vw); line-height: 1; }
+.hero nav { position: absolute; right: 1.375rem; bottom: 0.875rem; display: flex; gap: 1.5rem; font-size: 1.125rem; }
+.hero a { padding: 0.5rem 0; color: var(--text); text-decoration: none; }
+.hero a:hover, .hero a:focus-visible { color: var(--rose); text-decoration: underline; }
+.text { min-height: 100vh; min-height: 100svh; }
+.text > div { position: relative; max-width: 36rem; margin: 0 auto; padding: clamp(2rem, 9vh, 5.5rem) 1.375rem 2rem; font-size: 1.125rem; }
+h1 { width: max-content; margin: 0 0 1.25rem; font-size: 2rem; line-height: 1.15; transform-origin: 0 0; }
+p { margin: 0 0 1.25rem; }
+ul { margin: 0 0 1.25rem; padding-left: 1.5rem; }
+li + li { margin-top: 0.35rem; }
+li a { color: var(--rose); }
+li a:hover { color: #ffffff; }
+a { pointer-events: auto; }
+a:focus-visible { outline: 2px solid var(--rose); outline-offset: 3px; }
+.intro, .rest li { pointer-events: auto; }
+.rest.off * { pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+</head>
+<body>
+<canvas id="scene" role="img" aria-label="A rotating mountain range drawn in text characters. Climbers head uphill from different starting points. Some stop on smaller peaks and some reach the flag on the tallest one."></canvas>
+<header class="hero">
+  <noscript><pre role="img" aria-label="A climber, past a small hill, heads up a taller one with a flag on top.">
+                                    |&gt;
+                                    /\
+                                   /  \
+                                  /    \
+                                o/      \
+                                /        \
+                               /          \
+               /\             /            \
+              /  \           /              \
+             /    \         /                \
+____________/      \_______/                  \_____________</pre></noscript>
+  <nav>
+    <a href="#about">About</a>
+    <a href="mailto:team@lovelysolutions.co?subject=Careers%20at%20LovelyRL">Careers</a>
+    <a href="mailto:team@lovelysolutions.co?subject=LovelyRL%20inquiry">Contact</a>
+  </nav>
+</header>
+<main class="text" id="about">
+  <div>
+    <h1>LovelyRL</h1>
+    <p class="intro">We create and curate the highest-quality datasets for training models on knowledge work, both off-the-shelf and custom.</p>
+    <div class="rest">
+      <ul>
+        <li>We operate as a boutique, with lean teams of extremely high-taste experts.</li>
+        <li>We are not a task factory. We aspire to be a thought partner on data quality.</li>
+      </ul>
+      <ul>
+        <li><a href="mailto:team@lovelysolutions.co?subject=Talking%20to%20the%20LovelyRL%20team">Reach out</a> to talk to the team</li>
+        <li><a href="mailto:team@lovelysolutions.co?subject=LovelyRL%20samples">Reach out</a> to the team for samples</li>
+      </ul>
+    </div>
+  </div>
+</main>
+<script>
+(function () {
+  var canvas = document.getElementById('scene'), ctx = canvas.getContext('2d');
+  var still = matchMedia('(prefers-reduced-motion: reduce)');
+
+  // The reward landscape: x, y, height, width. The first peak is the global optimum.
+  var PEAKS = [[0.08, -0.05, 1.00, 0.185], [-0.50, 0.24, 0.54, 0.135], [0.50, 0.42, 0.40, 0.12], [-0.28, -0.56, 0.45, 0.125], [0.62, -0.40, 0.30, 0.105]];
+  function height(x, y) {
+    var h = 0;
+    for (var i = 0; i < PEAKS.length; i++) {
+      var p = PEAKS[i], dx = x - p[0], dy = y - p[1];
+      h += p[2] * Math.exp(-Math.pow((dx * dx + dy * dy) / (2 * p[3] * p[3]), 0.8));
+    }
+    return h;
+  }
+  function slope(x, y) {
+    var e = 0.004;
+    return [(height(x + e, y) - height(x - e, y)) / (2 * e), (height(x, y + e) - height(x, y - e)) / (2 * e)];
+  }
+
+  // Terrain samples: dense enough that steep faces leave no holes at this screen size.
+  var N = 0, pts = [];
+  function size() { return Math.min(W * 0.46, H * 0.6); }
+  function sample() {
+  var need = Math.max(220, Math.min(620, Math.ceil(size() / ch * 8)));
+  if (need === N) return;
+  N = need; pts = [];
+  var gap = Math.round(N / 26);
+  for (var i = 0; i <= N; i++) for (var j = 0; j <= N; j++) {
+    var x = i / N * 2 - 1, y = j / N * 2 - 1, r = Math.sqrt(x * x + y * y);
+    if (r > 1) continue;
+    var h = height(x, y), ground = h < 0.07;
+    if (ground && (i % gap || j % gap)) continue;
+    var g = slope(x, y), n = Math.sqrt(g[0] * g[0] + g[1] * g[1] + 1);
+    pts.push(x, y, h, -g[0] / n, -g[1] / n, 1 / n, ground ? 0.10 * (1 - r * r * 0.7) : 0);
+  }
+  }
+
+  // Climbers: plain gradient ascent. Each one stops at whichever peak is uphill from its start.
+  function climb(x, y) {
+    var path = [[x, y, height(x, y)]], step = 0.011;
+    for (var k = 0; k < 400; k++) {
+      var g = slope(x, y), m = Math.sqrt(g[0] * g[0] + g[1] * g[1]) || 1;
+      var nx = x + g[0] / m * step, ny = y + g[1] / m * step, nh = height(nx, ny);
+      if (nh <= path[path.length - 1][2]) break;
+      x = nx; y = ny; path.push([x, y, nh]);
+    }
+    return path;
+  }
+  var TOP = climb(PEAKS[0][0] + 0.02, PEAKS[0][1]).pop();
+  var runs = [];
+  function newRuns() {
+    runs = [];
+    var won = 0, stuck = 0, off = Math.random() * 6.28;
+    for (var k = 0; k < 300 && won + stuck < 7; k++) {
+      var a = off + k * 2.4, d = 0.5 + Math.random() * 0.4;
+      var p = climb(Math.cos(a) * d, Math.sin(a) * d), e = p[p.length - 1];
+      if (p.length < 22) continue;
+      var best = e[2] > TOP[2] - 0.02;
+      if (best ? won >= 3 : stuck >= 4) continue;
+      if (best) won++; else stuck++;
+      runs.push({ path: p, best: best, delay: runs.length * 0.35 });
+    }
+  }
+
+  // Character grid, drawn from a pre-rendered sheet so each frame stays cheap.
+  var CHARS = '.:-=+*#%', LEVELS = 40, RAMP = [[52, 40, 52], [96, 40, 74], [168, 44, 98], [226, 82, 124], [248, 150, 158], [255, 226, 208]];
+  function ramp(t) {
+    var v = Math.min(0.9999, Math.max(0, t)) * (RAMP.length - 1), a = Math.floor(v), f = v - a;
+    return 'rgb(' + [0, 1, 2].map(function (c) { return Math.round(RAMP[a][c] + (RAMP[a + 1][c] - RAMP[a][c]) * f); }).join() + ')';
+  }
+  var W, H, cw, ch, cols, rows, dpr, sheet, depth, tone, FONT;
+  function resize() {
+    W = canvas.clientWidth; H = canvas.clientHeight; dpr = Math.min(2, window.devicePixelRatio || 1);
+    var size = W < 600 ? 8 : W < 1100 ? 10 : W < 1700 ? 12 : 14;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    FONT = size + 'px Menlo, Consolas, "Courier New", monospace';
+    cw = Math.round(size * 0.62 * dpr) / dpr; ch = Math.round(size * 1.08 * dpr) / dpr;
+    cols = Math.ceil(W / cw); rows = Math.ceil(H / ch);
+    depth = new Float32Array(cols * rows); tone = new Float32Array(cols * rows);
+    sheet = document.createElement('canvas');
+    sheet.width = Math.round(cw * dpr) * LEVELS; sheet.height = Math.round(ch * dpr) * CHARS.length;
+    var s = sheet.getContext('2d'); s.scale(dpr, dpr); s.font = FONT; s.textBaseline = 'middle'; s.textAlign = 'center';
+    for (var l = 0; l < LEVELS; l++) {
+      s.fillStyle = ramp(l / (LEVELS - 1));
+      for (var c = 0; c < CHARS.length; c++) s.fillText(CHARS[c], (l + 0.5) * cw, (c + 0.5) * ch);
+    }
+  }
+
+var title = document.querySelector('h1'), intro = document.querySelector('.intro'), rest = document.querySelector('.rest');
+  var hero = document.querySelector('.hero'), nav = document.querySelector('.hero nav');
+  var goal = 0, at = 0, spot = null;
+  function clamp(t) { return Math.max(0, Math.min(1, t)); }
+  function ease(t) { t = clamp(t); return t * t * (3 - 2 * t); }
+  function measure() {
+    title.style.transform = '';
+    spot = {
+      x: title.getBoundingClientRect().left, y: title.offsetTop, hero: hero.offsetHeight,
+      restEnd: rest.offsetTop + rest.offsetHeight
+    };
+  }
+  function follow() {
+    goal = Math.max(0, Math.min(1, scrollY / spot.hero));
+    // The name starts at the hero's top left and lands as the heading.
+    var e = ease(goal), big = (innerWidth < 600 ? 36 : 44) / 32, z = big + (1 - big) * e;
+    var x = 22 + (spot.x - 22) * e, y = 18 + (spot.y - 18) * e, now = spot.y + spot.hero * (1 - goal);
+    title.style.transform = goal >= 1 ? '' : 'translate(' + (x - spot.x) + 'px,' + (y - now) + 'px) scale(' + z + ')';
+    nav.style.opacity = clamp(1 - goal * 3);
+    intro.style.opacity = clamp((goal - 0.66) / 0.3);
+    var shown = clamp((goal - 0.72) / 0.26);
+    rest.style.opacity = shown;
+    rest.style.transform = shown < 1 ? 'translateY(' + 28 * (1 - ease(shown)) + 'px)' : '';
+    rest.style.pointerEvents = shown < 0.5 ? 'none' : '';
+    rest.classList.toggle('off', shown < 0.5);
+  }
+  // Tabbing to a link in the last frame brings that frame into view.
+  rest.addEventListener('focusin', function () { if (goal < 0.95) scrollTo(0, spot.hero); });
+  var yaw = 0.5, clock = 2.6, CYCLE = 12;
+  function draw() {
+    var b = ease(at), S = size() * (1 - 0.2 * b), cx = W / 2, cy = H * 0.61, tilt = 0.46 - 0.14 * b;
+    // The text frame rests with the summit just below the last line of text, whatever the screen size.
+    cy += (Math.max(H * 0.97, spot.restEnd + 60 + S * 0.84) - cy) * b;
+    canvas.style.opacity = 1 - 0.15 * b;
+    var cosY = Math.cos(yaw), sinY = Math.sin(yaw), cosT = Math.cos(tilt), sinT = Math.sin(tilt), Z = 0.88;
+    function project(x, y, h) {
+      var d = x * sinY + y * cosY;
+      return [cx + (x * cosY - y * sinY) * S, cy + (d * sinT - h * Z * cosT) * S, d * cosT + h * Z * sinT];
+    }
+    // The light stays at the viewer's upper left while the terrain turns.
+    var lx = -0.62 * cosY + 0.48 * sinY, ly = 0.62 * sinY + 0.48 * cosY, lz = 0.62;
+    depth.fill(-9); tone.fill(-1);
+    for (var i = 0; i < pts.length; i += 7) {
+      var x = pts[i], y = pts[i + 1], h = pts[i + 2], d = x * sinY + y * cosY;
+      var c = Math.floor((cx + (x * cosY - y * sinY) * S) / cw), r = Math.floor((cy + (d * sinT - h * Z * cosT) * S) / ch);
+      if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
+      var z = d * cosT + h * Z * sinT, k = r * cols + c;
+      if (z > depth[k]) {
+        depth[k] = z;
+        if (pts[i + 6]) { tone[k] = -2 - pts[i + 6]; continue; }
+        var lit = Math.max(0, pts[i + 3] * lx + pts[i + 4] * ly + pts[i + 5] * lz);
+        tone[k] = Math.max(0.1, Math.min(1, 0.04 + h * 0.52 + lit * 0.48));
+      }
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    var pw = Math.round(cw * dpr), ph = Math.round(ch * dpr);
+    for (var k2 = 0; k2 < tone.length; k2++) {
+      var t = tone[k2]; if (t === -1) continue;
+      var flat = t < -1; if (flat) t = -2 - t;
+      var ci = flat ? 0 : Math.min(CHARS.length - 1, Math.floor(t * CHARS.length)), li = Math.min(LEVELS - 1, Math.floor(t * LEVELS));
+      ctx.drawImage(sheet, li * pw, ci * ph, pw, ph, (k2 % cols) * pw, Math.floor(k2 / cols) * ph, pw, ph);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.font = 'bold ' + FONT; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+
+    function glow(x, y, rad, color) {
+      var g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    function cell(x, y, h) {
+      var p = project(x, y, h), c = Math.floor(p[0] / cw), r = Math.floor(p[1] / ch);
+      if (c < 0 || r < 0 || c >= cols || r >= rows) return null;
+      return { x: (c + 0.5) * cw, y: (r + 0.5) * ch, seen: p[2] > depth[r * cols + c] - 0.05 };
+    }
+    var fade = Math.max(0, Math.min(1, CYCLE - clock));
+    runs.forEach(function (run) {
+      var last = Math.min(run.path.length - 1, Math.floor(Math.max(0, (clock - run.delay) * 13)));
+      if (clock < run.delay) return;
+      for (var q = 0; q <= last; q += 2) {
+        var p = run.path[q], c = cell(p[0], p[1], p[2]);
+        if (!c || !c.seen) continue;
+        ctx.globalAlpha = fade * (0.35 + 0.5 * q / run.path.length);
+        ctx.fillStyle = '#111013'; ctx.fillRect(c.x - cw / 2, c.y - ch / 2, cw, ch);
+        ctx.fillStyle = '#ffffff'; ctx.fillText('.', c.x, c.y);
+      }
+      var e = run.path[last], o = cell(e[0], e[1], e[2]);
+      if (o && o.seen) {
+        ctx.globalAlpha = fade;
+        glow(o.x, o.y, ch * 2.4, 'rgba(255,255,255,0.35)');
+        ctx.fillStyle = '#111013'; ctx.fillRect(o.x - cw / 2, o.y - ch / 2, cw, ch);
+        ctx.fillStyle = '#ffffff'; ctx.fillText('o', o.x, o.y);
+      }
+    });
+    ctx.globalAlpha = 1;
+    var f = cell(TOP[0], TOP[1], TOP[2]);
+    if (f) {
+      glow(f.x, f.y - ch * 2, ch * 5, 'rgba(255,190,170,0.28)');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText('|', f.x, f.y - ch); ctx.fillText('|', f.x, f.y - 2 * ch); ctx.fillText('>', f.x + cw, f.y - 2 * ch);
+    }
+  }
+
+  var visible = true, prev = 0, raf = 0, drag = null;
+  function frame(now) {
+    raf = 0;
+    var dt = Math.min(0.05, (now - prev) / 1000 || 0);
+    if (now - prev >= 30) {
+      prev = now;
+      if (!drag) yaw += dt * 0.16;
+      at += (goal - at) * Math.min(1, dt * 11);
+      clock += dt;
+      if (clock > CYCLE) { clock = 0; newRuns(); }
+      draw();
+    }
+    play();
+  }
+  function play() { if (!raf && visible && !still.matches) raf = requestAnimationFrame(frame); }
+  function refresh() { resize(); sample(); measure(); follow(); if (still.matches) { clock = CYCLE - 2; at = goal; } draw(); play(); }
+  addEventListener('scroll', function () { follow(); if (still.matches) { at = goal; draw(); } }, { passive: true });
+
+  canvas.addEventListener('pointerdown', function (e) { drag = [e.clientX, yaw]; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', function (e) { if (drag) { yaw = drag[1] - (e.clientX - drag[0]) * 0.006; draw(); } });
+  ['pointerup', 'pointercancel'].forEach(function (n) { canvas.addEventListener(n, function () { drag = null; }); });
+  addEventListener('resize', refresh);
+  still.addEventListener('change', refresh);
+  document.addEventListener('visibilitychange', function () { visible = !document.hidden; play(); });
+  newRuns(); refresh(); at = goal;
+})();
+</script>
+</body>
+</html>
